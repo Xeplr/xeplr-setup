@@ -1,0 +1,44 @@
+{
+  "name": "@xeplr/setup",
+  "version": "0.1.0",
+  "description": "Settings that never fail a deploy: a settings schema, an env file filled in once, and a setup page served by the app when something core is missing",
+  "main": "index.js",
+  "files": [
+    "index.js",
+    "lib/"
+  ],
+  "keywords": [
+    "env",
+    "settings",
+    "setup",
+    "deploy",
+    "configuration"
+  ],
+  "author": "xeplr",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Xeplr/xeplr-setup"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {},
+  "peerDependencies": {
+    "pg": "^8.0.0"
+  },
+  "peerDependenciesMeta": {
+    "pg": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "pg": "^8.16.0"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  }
+}
