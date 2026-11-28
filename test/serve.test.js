@@ -172,6 +172,11 @@ test('a running app: status handler, waitForSetup, and argument checks', async f
   var st = await (await fetch('http://127.0.0.1:' + server.address().port + '/setup/status')).json();
   if (keep === undefined) delete process.env.ML_MAX; else process.env.ML_MAX = keep;
   assert.strictEqual(st.features.automl.on, true);
+  var snap = http.createServer(setup.statusHandler(s, { env: { ML_MAX: '' } }));
+  await new Promise(function(r) { snap.listen(0, '127.0.0.1', r); });
+  t.after(function() { snap.close(); });
+  var st2 = await (await fetch('http://127.0.0.1:' + snap.address().port + '/setup/status')).json();
+  assert.strictEqual(st2.features.automl.on, false, 'the boot-time env, not the process env as changed since');
 
   assert.strictEqual(setup.waitForSetup(s, { SECRET: 's', DB_LOGIN: 'x', DB_NAME: 'n', DATA_DIR: '/d' }, {}), false);
   assert.throws(function() { setup.waitForSetup(s, {}, {}); }, /envFile/);

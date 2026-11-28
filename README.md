@@ -67,7 +67,7 @@ long-lived env file).
 - `status(schema, env)` → `{ mode: 'setup'|'running', features: { name: { on, label, help, needs: [{ name, label, reason? }] } } }` — names, labels and reasons only, never values.
 - `prepare(envFile, schema, { storage })` → `{ filled, changed, needed }` — generates, derives, corrects; never overwrites a set value; writes the file 0600; reports names only.
 - `serve({ port, envFile, schema, codeFile, alsoWrite, invalid, title, appName, onDone, log })` — `invalid`: names (or `{ name, reason }`) found set but unusable; treated as unset, so the page asks again for what they are made from, and saving replaces them → `Promise<{ server, codeFile, close }>` — setup mode (below).
-- `statusHandler(schema)` — `(req, res)` handler for `GET /setup/status` in the running app.
+- `statusHandler(schema, { env })` — `(req, res)` handler for `GET /setup/status` in the running app; `env` is the settings as found at boot (default `process.env`), for an app that then switches features off in its own env.
 - `waitForSetup(schema, env, { envFile, appName })` — for an app's other processes; see below.
 - `checks.postgres({ host, port, user, password, database })` — signs in and runs `SELECT 1` with a time limit inside the database (`statement_timeout`) and a stop signal.
 - `envFile` — `readEnv`, `setValue`, `setValues`, `writeEnv`, `quote`, `unquote`: read and written the way dotenv reads them (a password with `#` survives).
