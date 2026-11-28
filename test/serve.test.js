@@ -173,7 +173,7 @@ test('a running app: status handler, waitForSetup, and argument checks', async f
   if (keep === undefined) delete process.env.ML_MAX; else process.env.ML_MAX = keep;
   assert.strictEqual(st.features.automl.on, true);
 
-  assert.strictEqual(setup.waitForSetup(s, { DB_LOGIN: 'x', DB_NAME: 'n', DATA_DIR: '/d' }, {}), false);
+  assert.strictEqual(setup.waitForSetup(s, { SECRET: 's', DB_LOGIN: 'x', DB_NAME: 'n', DATA_DIR: '/d' }, {}), false);
   assert.throws(function() { setup.waitForSetup(s, {}, {}); }, /envFile/);
   var dir = fs.mkdtempSync(path.join(os.tmpdir(), 'xeplr-setup-wait-'));
   var file = path.join(dir, 'a.env');
@@ -184,7 +184,7 @@ test('a running app: status handler, waitForSetup, and argument checks', async f
   t.after(function() { w.stop(); });
   await new Promise(function(r) { setTimeout(r, 120); });
   assert.strictEqual(ready, 0);
-  fs.writeFileSync(file, 'DB_LOGIN=x\nDB_NAME=n\nDATA_DIR=/d\n');
+  fs.writeFileSync(file, 'SECRET=s\nDB_LOGIN=x\nDB_NAME=n\nDATA_DIR=/d\n');
   await new Promise(function(r) { setTimeout(r, 200); });
   assert.strictEqual(ready, 1);
   assert.match(logs[0], /waiting for setup/);
@@ -218,4 +218,22 @@ test('the page script parses and calls only relative URLs', function() {
   assert.doesNotThrow(function() { new Function(script); });   // eslint-disable-line no-new-func
   assert.ok(!/https?:\/\//.test(html), 'nothing loaded from elsewhere');
   assert.match(html, /prefers-color-scheme: light/);
+});
+
+test('a file that only lacked worked-out values restarts without asking anyone', async function() {
+  var dir = fs.mkdtempSync(path.join(os.tmpdir(), 'xeplr-setup-auto-'));
+  var file = path.join(dir, 'production.env');
+  var shared = path.join(dir, 'shared.env');
+  fs.writeFileSync(file, 'DB_LOGIN=x\nDB_NAME=n\nDATA_DIR=/d\nML_MAX=1\n');
+  fs.writeFileSync(shared, 'DB_NAME=n\n');
+  var restarted = 0;
+  var s = await setup.serve({ port: 0, envFile: file, schema: schema(), alsoWrite: [shared], log: { log: function() {} }, onDone: function() { restarted++; } });
+  assert.strictEqual(s.restarting, true);
+  assert.strictEqual(s.server, null);
+  await s.close();
+  await new Promise(function(r) { setTimeout(r, 30); });
+  assert.strictEqual(restarted, 1);
+  assert.strictEqual(envFile.readEnv(file).values.SECRET.length, 64);
+  assert.strictEqual(envFile.readEnv(shared).values.SECRET, envFile.readEnv(file).values.SECRET, 'the long-lived copy gets it too');
+  assert.ok(!fs.existsSync(path.join(dir, 'SETUP_CODE')));
 });

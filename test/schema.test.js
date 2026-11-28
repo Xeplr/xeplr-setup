@@ -85,10 +85,11 @@ test('schema: refuses what would quietly misbehave', function() {
 test('missing(): core through inputs, features apart, bad values count', function() {
   var s = schema();
   var m = setup.missing(s, {}, { required: ['EXTRA', 'SECRET_KEY'] });
-  assert.deepStrictEqual(m.core.sort(), ['ADMIN_EMAIL', 'DB_HOST', 'DB_NAME', 'DB_PASSWORD', 'DB_USER', 'DOMAIN', 'EXTRA'].sort());
+  // Strict: generated and derivable values count until prepare() wrote them.
+  assert.deepStrictEqual(m.core.sort(), ['ADMIN_EMAIL', 'ADMIN_PASSWORD', 'DATA_DIR', 'DB_HOST', 'DB_NAME', 'DB_PASSWORD', 'DB_USER', 'DOMAIN', 'EXTRA', 'ROLE', 'SECRET_KEY'].sort());
   assert.deepStrictEqual(m.features, { automl: ['ML_MAX', 'ML_TOTAL'] });
   // Derived values present: their inputs are not asked; a placeholder address is.
-  var m2 = setup.missing(s, { DB_LOGIN: 'x', DB_LOGIN_TWO: 'y', DB_NAME: 'n', LINK: 'l', ADMIN_EMAIL: 'a@example.com', DATA_DIR: 'relative/dir', ML_MAX: 'lots', ML_TOTAL: '9' });
+  var m2 = setup.missing(s, { SECRET_KEY: 'k', ADMIN_PASSWORD: 'p', ROLE: 'Viewer', DB_LOGIN: 'x', DB_LOGIN_TWO: 'y', DB_NAME: 'n', LINK: 'l', ADMIN_EMAIL: 'a@example.com', DATA_DIR: 'relative/dir', ML_MAX: 'lots', ML_TOTAL: '9' });
   assert.deepStrictEqual(m2.core.sort(), ['ADMIN_EMAIL', 'DATA_DIR']);
   assert.deepStrictEqual(m2.features, { automl: ['ML_MAX'] });
   assert.match(setup.normalize(s) && require('../lib/schema').problem(s.byName.DATA_DIR, 'rel'), /absolute/);
@@ -102,6 +103,7 @@ test('missing(): core through inputs, features apart, bad values count', functio
   // fields(): the optional port comes with the login, never a secret's value.
   var f = setup.fields(s, { DB_PORT: '5432', DB_PASSWORD: 'hidden', DB_USER: '' });
   var names = f.map(function(x) { return x.name; });
+  assert.strictEqual(names.indexOf('SECRET_KEY'), -1, 'a generated value is never asked');
   assert.ok(names.indexOf('DB_PORT') !== -1 && names.indexOf('DB_PASSWORD') !== -1);
   assert.strictEqual(f.filter(function(x) { return x.name === 'DB_PORT'; })[0].value, '5432');
   assert.strictEqual(f.filter(function(x) { return x.name === 'DB_PASSWORD'; })[0].value, '');
@@ -129,7 +131,7 @@ test('prepare(): generates once, derives, clears after all, never overwrites', a
   assert.ok(r.filled.some(function(x) { return /^ADMIN_PASSWORD \(generated — see /.test(x); }));
   assert.ok(!r.filled.join(' ').includes(v.ADMIN_PASSWORD), 'no value in what is reported');
   assert.ok(r.changed.SECRET_KEY && r.changed.DB_PASSWORD === '');
-  assert.deepStrictEqual(r.needed.core.sort(), ['ADMIN_EMAIL']);
+  assert.deepStrictEqual(r.needed.core.sort(), ['ADMIN_EMAIL', 'DATA_DIR'], 'a path not derived here is asked');
 
   // Second run: nothing regenerated; the note picks up the email given since.
   envFile.setValues(f, { ADMIN_EMAIL: 'me@co.com', DOMAIN: 'bi.co.com' });

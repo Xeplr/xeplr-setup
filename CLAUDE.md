@@ -8,7 +8,7 @@ Used by `@xeplr/base-apis` (`createApp({ setup })`, `checkEnv(.., { setup })`) a
 
 ## Where things are
 - `index.js` — exports only.
-- `lib/schema.js` — `normalize()` (refusals: duplicate, bad kind, generated/derived database name or path), `fromRequired(lists, about, extra)`, `missing(schema, env, { required })`, `fields()` (what the page asks; never a secret's value), `status()`, `problem()` (absolute `where: 'path'`, `validate`).
+- `lib/schema.js` — `normalize()` (refusals: duplicate, bad kind, generated/derived database name or path), `fromRequired(lists, about, extra)`, `missing(schema, env, { required })` (strict: unset generated/derivable values count until prepare() wrote them), `fields()` (what the page asks; never a secret's value), `status()`, `problem()` (absolute `where: 'path'`, `validate`).
 - `lib/prepare.js` — `prepare(file, schema, { storage })` → `{ filled, changed, needed }`; generators `hex`, `password`; `note` files (FIRST_LOGIN); `clears` after all derivations.
 - `lib/serve.js` — `serve(opts)` plain `http` server: `/setup` page, `/setup/status`, `/setup/unlock|check|save`, 503 else; `ensureCode()`, `routeOf()` (works under `/api/setup`), `statusHandler()`, `RESTART_CODE` 75.
 - `lib/page.js` — the HTML page (inline CSS/JS, `xeplr-setup-*` classes, dark default).
@@ -17,7 +17,7 @@ Used by `@xeplr/base-apis` (`createApp({ setup })`, `checkEnv(.., { setup })`) a
 - `lib/envFile.js` — dotenv-compatible `readEnv/parse/setValue/setValues/writeEnv/quote/unquote`.
 
 ## Flow
-Boot → `missing()` → core empty: run the app (`status()` for features) | core missing: `serve()` → code file → person opens `/setup`, types code → `unlock` → fields → `check` (pg) → `save` → `setValues(envFile)` → `prepare()` → copy `changed` to `alsoWrite` → delete code → `onDone` (exit 75) → service manager restarts the app. Other processes: `waitForSetup()` → exit 75 when the file is complete.
+Boot → `missing()` → core empty: run the app (`status()` for features) | core missing: `serve()` → `prepare()` first (nothing left → restart at once) → code file → person opens `/setup`, types code → `unlock` → fields → `check` (pg) → `save` → `setValues(envFile)` → `prepare()` → copy `changed` to `alsoWrite` → delete code → `onDone` (exit 75) → service manager restarts the app. Other processes: `waitForSetup()` → exit 75 when the file is complete.
 
 ## Rules and traps
 - Secrets never printed or logged; `filled` names settings, never values; the code is only in its file.

@@ -46,7 +46,8 @@ shows up without anyone re-listing it.
 |---|---|
 | `kind: 'generated'` | made once (`generate: 'hex'`, `'password'` or a function) and then kept. A new key would make every encrypted value unreadable. `note: { file, label, text(value, values) }` writes it to a file beside the env file (0600) instead of anywhere printed. |
 | `kind: 'derived'` | worked out from `from` (all needed) by `derive(values, ctx)`; `ctx = { dir, storage }`. `uses` lists optional inputs shown with it (a port). `clears` names inputs emptied once every derivation ran (a plain password lives only until it is encrypted). `correct(value)` may fix a set value known to be wrong. |
-| `kind: 'asked'` | only a person knows it. `input: true`: only feeds derived settings, asked while they are missing. `optional: true`: shown, may stay as it is. |
+| `kind: 'asked'` | only a person knows it. `input: true`: only feeds derived settings, asked while they are missing. |
+| `optional: true` | any kind: never required — an input that may stay as it is (a port), a derived value that may stay empty (a log folder). |
 | `feature` | set by `fromRequired` from the list it came from. Missing → that feature is off, the app runs. No feature → core. |
 | `where` | `'database'` (a database name: always asked, never derived or generated — schema refuses) or `'path'` (a storage root: must be absolute; never generated). |
 | `validate(value)` | returns why a set value cannot be used (a placeholder address, not a number) — it then counts as missing. |
@@ -59,7 +60,7 @@ long-lived env file).
 
 ## API
 
-- `missing(schema, env, { required })` → `{ core: [names], features: { name: [names] } }` — what a person still has to supply. Generated settings are never missing; derived ones are missing through their inputs.
+- `missing(schema, env, { required })` → `{ core: [names], features: { name: [names] } }` — what this process still lacks, strictly: an unset generated value is listed by its own name, a derived one by the inputs a person must give (or its own name when the inputs are there — `prepare()` writes it, and if it cannot, the page asks it directly). After `prepare()` only what a person must supply is left. `optional` settings and `input`s are never listed on their own.
 - `status(schema, env)` → `{ mode: 'setup'|'running', features: { name: { on, label, help, needs: [{ name, label }] } } }` — names and labels only, never values.
 - `prepare(envFile, schema, { storage })` → `{ filled, changed, needed }` — generates, derives, corrects; never overwrites a set value; writes the file 0600; reports names only.
 - `serve({ port, envFile, schema, codeFile, alsoWrite, title, appName, onDone, log })` → `Promise<{ server, codeFile, close }>` — setup mode (below).
@@ -70,7 +71,7 @@ long-lived env file).
 
 ## Setup mode
 
-`serve()` answers on the app's own port:
+`serve()` first runs `prepare()` on the env file: when that was all that was missing (generated or derivable values), it restarts at once without asking anyone. Otherwise it answers on the app's own port:
 
 | route | |
 |---|---|
