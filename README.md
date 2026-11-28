@@ -47,10 +47,11 @@ shows up without anyone re-listing it.
 | `kind: 'generated'` | made once (`generate: 'hex'`, `'password'` or a function) and then kept. A new key would make every encrypted value unreadable. `note: { file, label, text(value, values) }` writes it to a file beside the env file (0600) instead of anywhere printed. |
 | `kind: 'derived'` | worked out from `from` (all needed) by `derive(values, ctx)`; `ctx = { dir, storage }`. `uses` lists optional inputs shown with it (a port). `clears` names inputs emptied once every derivation ran (a plain password lives only until it is encrypted). `correct(value)` may fix a set value known to be wrong. |
 | `kind: 'asked'` | only a person knows it. `input: true`: only feeds derived settings, asked while they are missing. |
-| `optional: true` | any kind: never required — an input that may stay as it is (a port), a derived value that may stay empty (a log folder). |
+| `optional: true` | any kind: never required while unset — an input that may stay as it is (a port), a derived value that may stay empty (a log folder), an on/off switch. **Set wrongly** (a typo in a switch) it is listed, so its feature goes off saying why. |
 | `feature` | set by `fromRequired` from the list it came from. Missing → that feature is off, the app runs. No feature → core. |
 | `where` | `'database'` (a database name: always asked, never derived or generated — schema refuses) or `'path'` (a storage root: must be absolute; never generated). |
-| `validate(value)` | returns why a set value cannot be used (a placeholder address, not a number) — it then counts as missing. |
+| `validate(value, env)` | returns why a set value cannot be used (a placeholder address, not a number, more than another limit) — it then counts as missing, and the reason is reported. A reason never quotes the value. |
+| `verify(value, env)` | async check that cannot run synchronously (can this encrypted login be read with this key?); run by `verify(schema, env)`. |
 | `secret` | its value never leaves the server: the page shows it empty. |
 
 **Where data lives is never defaulted.** A database name is asked; a storage
@@ -61,9 +62,11 @@ long-lived env file).
 ## API
 
 - `missing(schema, env, { required })` → `{ core: [names], features: { name: [names] } }` — what this process still lacks, strictly: an unset generated value is listed by its own name, a derived one by the inputs a person must give (or its own name when the inputs are there — `prepare()` writes it, and if it cannot, the page asks it directly). After `prepare()` only what a person must supply is left. `optional` settings and `input`s are never listed on their own.
-- `status(schema, env)` → `{ mode: 'setup'|'running', features: { name: { on, label, help, needs: [{ name, label }] } } }` — names and labels only, never values.
+- `missing()` also returns `reasons: { name: why }` for values that are set but wrong.
+- `verify(schema, env)` → `Promise<[{ name, feature, reason }]>` — the async `verify` checks. A core one failing means setup mode (pass them to `serve({ invalid })`); a feature's, that feature off.
+- `status(schema, env)` → `{ mode: 'setup'|'running', features: { name: { on, label, help, needs: [{ name, label, reason? }] } } }` — names, labels and reasons only, never values.
 - `prepare(envFile, schema, { storage })` → `{ filled, changed, needed }` — generates, derives, corrects; never overwrites a set value; writes the file 0600; reports names only.
-- `serve({ port, envFile, schema, codeFile, alsoWrite, title, appName, onDone, log })` → `Promise<{ server, codeFile, close }>` — setup mode (below).
+- `serve({ port, envFile, schema, codeFile, alsoWrite, invalid, title, appName, onDone, log })` — `invalid`: names (or `{ name, reason }`) found set but unusable; treated as unset, so the page asks again for what they are made from, and saving replaces them → `Promise<{ server, codeFile, close }>` — setup mode (below).
 - `statusHandler(schema)` — `(req, res)` handler for `GET /setup/status` in the running app.
 - `waitForSetup(schema, env, { envFile, appName })` — for an app's other processes; see below.
 - `checks.postgres({ host, port, user, password, database })` — signs in and runs `SELECT 1` with a time limit inside the database (`statement_timeout`) and a stop signal.
@@ -76,7 +79,7 @@ long-lived env file).
 | route | |
 |---|---|
 | `GET /setup` | the setup page (self-contained: no outside scripts or fonts) |
-| `GET /setup/status` | `{ mode: 'setup', core: [names], features }` |
+| `GET /setup/status` | `{ mode: 'setup', core: [names], problems: [{ name, reason }], features }` |
 | `POST /setup/unlock` `{ code }` | the fields to ask |
 | `POST /setup/check` `{ code, values }` | live checks (the database login) |
 | `POST /setup/save` `{ code, values }` | checks again, writes, restarts |

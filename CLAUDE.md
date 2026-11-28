@@ -8,9 +8,9 @@ Used by `@xeplr/base-apis` (`createApp({ setup })`, `checkEnv(.., { setup })`) a
 
 ## Where things are
 - `index.js` — exports only.
-- `lib/schema.js` — `normalize()` (refusals: duplicate, bad kind, generated/derived database name or path), `fromRequired(lists, about, extra)`, `missing(schema, env, { required })` (strict: unset generated/derivable values count until prepare() wrote them), `fields()` (what the page asks; never a secret's value), `status()`, `problem()` (absolute `where: 'path'`, `validate`).
+- `lib/schema.js` — `normalize()` (refusals: duplicate, bad kind, generated/derived database name or path), `fromRequired(lists, about, extra)`, `missing(schema, env, { required })` (strict: unset generated/derivable values count until prepare() wrote them), `fields()` (what the page asks; never a secret's value), `status()` (needs carry `reason`), `problem(s, value, env)` (absolute `where: 'path'`, `validate(value, env)`), `verify()` (async per-setting `verify`, e.g. an unreadable encrypted login). A set-but-wrong optional value is listed (its feature goes off); reasons never quote values.
 - `lib/prepare.js` — `prepare(file, schema, { storage })` → `{ filled, changed, needed }`; generators `hex`, `password`; `note` files (FIRST_LOGIN); `clears` after all derivations.
-- `lib/serve.js` — `serve(opts)` plain `http` server: `/setup` page, `/setup/status`, `/setup/unlock|check|save`, 503 else; `ensureCode()`, `routeOf()` (works under `/api/setup`), `statusHandler()`, `RESTART_CODE` 75.
+- `lib/serve.js` — `serve(opts)` plain `http` server: `/setup` page, `/setup/status`, `/setup/unlock|check|save`, 503 else; `invalid` (set but unusable → treated as unset, blanked on save), `ensureCode()`, `routeOf()` (works under `/api/setup`), `statusHandler()`, `RESTART_CODE` 75.
 - `lib/page.js` — the HTML page (inline CSS/JS, `xeplr-setup-*` classes, dark default).
 - `lib/checks.js` — `postgres()` login check (timeout in the DB + abort), `runChecks()`.
 - `lib/wait.js` — `waitForSetup()` for an app's other processes.

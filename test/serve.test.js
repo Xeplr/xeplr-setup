@@ -237,3 +237,25 @@ test('a file that only lacked worked-out values restarts without asking anyone',
   assert.strictEqual(envFile.readEnv(shared).values.SECRET, envFile.readEnv(file).values.SECRET, 'the long-lived copy gets it too');
   assert.ok(!fs.existsSync(path.join(dir, 'SETUP_CODE')));
 });
+
+test('a set login that cannot be read is asked again, and replaced on save', async function(t) {
+  var dir = fs.mkdtempSync(path.join(os.tmpdir(), 'xeplr-setup-invalid-'));
+  var file = path.join(dir, 'production.env');
+  fs.writeFileSync(file, 'SECRET=s\nDB_LOGIN=garbage\nDB_NAME=n\nDATA_DIR=' + dir + '\nDB_PORT=' + PG.port + '\n');
+  var restarted = 0;
+  var s = await setup.serve({ port: 0, host: '127.0.0.1', envFile: file, schema: schema(), log: { log: function() {} },
+    invalid: [{ name: 'DB_LOGIN', reason: 'DB_LOGIN: cannot be decrypted with this key' }, 'OTHER_BAD'], onDone: function() { restarted++; } });
+  t.after(function() { return s.close(); });
+  assert.ok(s.server, 'complete on paper, but not usable: it asks');
+  var base = 'http://127.0.0.1:' + s.server.address().port;
+  var st = await (await fetch(base + '/setup/status')).json();
+  assert.deepStrictEqual(st.problems.map(function(p) { return p.reason; }), ['DB_LOGIN: cannot be decrypted with this key', 'OTHER_BAD cannot be used']);
+  var code = fs.readFileSync(path.join(dir, 'SETUP_CODE'), 'utf8').trim();
+  var u = await post(base, '/setup/unlock', { code: code });
+  assert.deepStrictEqual(u.body.fields.map(function(f) { return f.name; }).sort(), ['DB_HOST', 'DB_PASSWORD', 'DB_PORT', 'DB_USER']);
+  var saved = await post(base, '/setup/save', { code: code, values: { DB_HOST: PG.host, DB_PORT: PG.port, DB_USER: PG.user, DB_PASSWORD: PG.password } });
+  assert.strictEqual(saved.status, 200, JSON.stringify(saved.body));
+  assert.strictEqual(Buffer.from(envFile.readEnv(file).values.DB_LOGIN, 'base64').toString(), PG.user + '@' + PG.host, 'the unreadable login is replaced');
+  await new Promise(function(r) { setTimeout(r, 300); });
+  assert.strictEqual(restarted, 1);
+});

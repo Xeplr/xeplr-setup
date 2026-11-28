@@ -162,3 +162,28 @@ test('prepare(): generators and a derived value that breaks its own rule', async
   await assert.rejects(setup.prepare(f, { settings: [{ name: 'X', kind: 'generated', generate: 'nope' }] }), /generate/);
   await assert.rejects(setup.prepare(f, { settings: [{ name: 'P', kind: 'derived', where: 'path', from: [], derive: function() { return 'rel'; } }] }), /absolute/);
 });
+
+test('a wrong value turns its feature off with a reason; verify() for async checks', async function() {
+  var s = setup.fromRequired({ core: ['A'], flow: ['FLOW_DB', 'FLOW_ON'], ml: ['MAX', 'TOTAL'] }, {
+    FLOW_ON: { optional: true, validate: function(v) { return v === 'true' || v === 'false' ? null : 'must be true or false'; } },
+    MAX: { validate: function(v, env) { return Number(v) > Number(env.TOTAL) ? 'more than TOTAL: one run could never start' : null; } },
+    A: { secret: true, verify: async function(v) { if (v === 'boom') throw new Error('unreadable'); return v === 'bad' ? 'cannot be decrypted with this key' : null; } }
+  });
+  var env = { A: 'x', FLOW_DB: 'db', MAX: '900', TOTAL: '500' };
+  var m = setup.missing(s, env);
+  assert.deepStrictEqual(m.features, { ml: ['MAX'] });
+  assert.match(m.reasons.MAX, /more than TOTAL/);
+  assert.deepStrictEqual(setup.missing(s, Object.assign({}, env, { MAX: '100' })).features, {}, 'unset optional switch: fine');
+  var typo = setup.missing(s, Object.assign({}, env, { MAX: '100', FLOW_ON: 'yse' }));
+  assert.deepStrictEqual(typo.features, { flow: ['FLOW_ON'] });
+  var st = setup.status(s, Object.assign({}, env, { FLOW_ON: 'yse' }));
+  assert.deepStrictEqual(st.features.flow.needs, [{ name: 'FLOW_ON', label: 'FLOW_ON', reason: 'FLOW_ON: must be true or false' }]);
+  assert.ok(!JSON.stringify(st).includes('yse'), 'the reason never quotes the value');
+  assert.deepStrictEqual(await setup.verify(s, env), []);
+  assert.deepStrictEqual(await setup.verify(s, { A: 'bad' }), [{ name: 'A', feature: null, reason: 'A: cannot be decrypted with this key' }]);
+  assert.deepStrictEqual((await setup.verify(s, { A: 'boom' }))[0].reason, 'A: unreadable');
+  // An input set wrongly says why too.
+  var d = setup.fromRequired({ core: ['URL'] }, { HOST: { input: true, validate: function() { return 'not a host'; } },
+    URL: { kind: 'derived', from: ['HOST'], derive: function() { return 'u'; } } });
+  assert.strictEqual(setup.missing(d, { HOST: 'h' }).reasons.HOST, 'HOST: not a host');
+});

@@ -16,6 +16,7 @@ module.exports = {
   normalize: schema.normalize,
   fromRequired: schema.fromRequired,
   missing: schema.missing,
+  verify: schema.verify,
   fields: schema.fields,
   status: schema.status,
   // filling it in
