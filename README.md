@@ -54,6 +54,16 @@ shows up without anyone re-listing it.
 | `verify(value, env)` | async check that cannot run synchronously (can this encrypted login be read with this key?); run by `verify(schema, env)`. |
 | `secret` | its value never leaves the server: the page shows it empty. |
 
+**A feature with its own on/off switch** says so in `features`:
+`{ workflow: { label: 'X-Flow', switch: 'WORKFLOW_ENABLED' } }` (or
+`switch: { name, on: 'true', off: 'false' }`, the defaults). Set to its `off`
+value the feature is **off by choice**: its other settings are not needed
+(`missing()` lists nothing for it, `off: [features]` names it), `status()`
+says `on: false, off: 'choice'`, and the settings screen still shows the
+feature and its settings — so it can be switched back on. Unset is on (it then
+needs its settings); set wrongly is a reason (`off: 'needs'`). List the switch
+in the feature's own list so it is a setting of that feature.
+
 **Where data lives is never defaulted.** A database name is asked; a storage
 path is asked, or derived beside the env file only when the caller passes
 `storage: true` to `prepare()` (a deploy layout that keeps data beside the
@@ -61,10 +71,10 @@ long-lived env file).
 
 ## API
 
-- `missing(schema, env, { required })` → `{ core: [names], features: { name: [names] } }` — what this process still lacks, strictly: an unset generated value is listed by its own name, a derived one by the inputs a person must give (or its own name when the inputs are there — `prepare()` writes it, and if it cannot, the page asks it directly). After `prepare()` only what a person must supply is left. `optional` settings and `input`s are never listed on their own.
+- `missing(schema, env, { required })` → `{ core: [names], features: { name: [names] }, reasons, off: [features switched off by choice] }` — what this process still lacks, strictly: an unset generated value is listed by its own name, a derived one by the inputs a person must give (or its own name when the inputs are there — `prepare()` writes it, and if it cannot, the page asks it directly). After `prepare()` only what a person must supply is left. `optional` settings and `input`s are never listed on their own.
 - `missing()` also returns `reasons: { name: why }` for values that are set but wrong.
 - `verify(schema, env)` → `Promise<[{ name, feature, reason }]>` — the async `verify` checks. A core one failing means setup mode (pass them to `serve({ invalid })`); a feature's, that feature off.
-- `status(schema, env)` → `{ mode: 'setup'|'running', features: { name: { on, label, help, needs: [{ name, label, reason? }] } } }` — names, labels and reasons only, never values.
+- `status(schema, env)` → `{ mode: 'setup'|'running', features: { name: { on, off?, switch?, label, help, needs: [{ name, label, reason? }] } } }` — `off: 'choice'` (its switch says off; `needs` empty) or `'needs'`; `switch` = the switch's name — names, labels and reasons only, never values.
 - `prepare(envFile, schema, { storage })` → `{ filled, changed, needed }` — generates, derives, corrects; never overwrites a set value; writes the file 0600; reports names only.
 - `serve({ port, envFile, schema, codeFile, alsoWrite, invalid, title, appName, onDone, log })` — `invalid`: names (or `{ name, reason }`) found set but unusable; treated as unset, so the page asks again for what they are made from, and saving replaces them → `Promise<{ server, codeFile, close }>` — setup mode (below).
 - `statusHandler(schema, { env })` — `(req, res)` handler for `GET /setup/status` in the running app; `env` is the settings as found at boot (default `process.env`), for an app that then switches features off in its own env.
@@ -105,7 +115,7 @@ Admin only).
 
 | route | |
 |---|---|
-| `GET <mount>` | `{ groups: [{ key: 'core'\|feature, label, on, needs: [{ name, label, reason? }] }], settings: [...], restartSeconds, restarting }` |
+| `GET <mount>` | `{ groups: [{ key: 'core'\|feature, label, on, off?, switch?, needs: [{ name, label, reason? }] }], settings: [...], restartSeconds, restarting }` — `off`: `'choice'` or `'needs'`; `switch: { name, on, off }` for a feature with one |
 | `POST <mount>/check` `{ values }` | the same refusals and live checks, nothing written → `{ problems, results }` |
 | `POST <mount>` `{ values }` | refuse, check live, write, audit, answer, restart → `{ ok, changed: [names], restartSeconds, message }` |
 
@@ -122,6 +132,8 @@ an input.
   `problem()` checks as setup (absolute paths, `validate()`); a database name,
   storage root or core setting never left empty; a secret left empty is kept.
   Unchanged values are dropped (nothing left → `NOTHING_CHANGED`).
+- **Switching a feature back on** needs its settings in the same change:
+  `To turn X-Flow on, fill in … too` until they are given (and pass).
 - **Inputs of a derived setting** (the database server of an encrypted login):
   the derived values are worked out again, so every one of their inputs must
   be given — a password kept only until it was encrypted is asked again.

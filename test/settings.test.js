@@ -18,8 +18,12 @@ var PG = {
 };
 var SECRETS = ['k3y-0f-th1s-1nstall-aaaaaaaaaaaaaaaa', 'pw-of-the-mail-server-zz', 'the-db-password-qq'];
 
-function schema() {
-  return setup.fromRequired({ core: ['ENCRYPTION_KEY', 'DB_LOGIN', 'DB_NAME', 'DATA_DIR', 'LINK', 'SMTP_PASS'], automl: ['ML_MAX'], sql: ['SQL_ON'] }, {
+function schema(withFlow) {
+  var lists = { core: ['ENCRYPTION_KEY', 'DB_LOGIN', 'DB_NAME', 'DATA_DIR', 'LINK', 'SMTP_PASS'], automl: ['ML_MAX'], sql: ['SQL_ON'] };
+  if (withFlow) lists.flow = ['FLOW_DB', 'FLOW_ON'];
+  return setup.fromRequired(lists, {
+    FLOW_DB: { where: 'database', label: 'Flow database' },
+    FLOW_ON: { optional: true, label: 'Flow on/off', validate: function(v) { return v === 'true' || v === 'false' ? null : 'must be true or false'; } },
     ENCRYPTION_KEY: { kind: 'generated', generate: 'hex', secret: true, label: 'Encryption key',
       locked: 'Encrypts the stored logins: a new key would make every one of them unreadable.' },
     DB_HOST: { input: true, label: 'Database server' },
@@ -36,7 +40,7 @@ function schema() {
     ML_MAX: { label: 'Memory (MB)', validate: function(v) { return /^\d+$/.test(v) ? null : 'a whole number of MB'; } },
     SQL_ON: { optional: true, label: 'SQL editor on/off', validate: function(v) { return v === 'true' || v === 'false' ? null : 'must be true or false'; } }
   }, {
-    features: { automl: { label: 'AutoML' }, sql: { label: 'SQL editor' } },
+    features: Object.assign({ automl: { label: 'AutoML' }, sql: { label: 'SQL editor' } }, withFlow ? { flow: { label: 'Flows', switch: 'FLOW_ON' } } : {}),
     checks: [setup.checks.postgres()]
   });
 }
@@ -196,6 +200,38 @@ test('an audit that cannot be written: not saved, the file put back', async func
   assert.strictEqual(envFile.readEnv(h.sharedFile).values.ML_MAX, undefined);
   await new Promise(function(res) { setTimeout(res, 50); });
   assert.strictEqual(h.restarts.length, 0);
+});
+
+test('a feature switched off by choice: shown with its switch, needs nothing, and switching it on asks for its settings', async function(t) {
+  var s = await start(t, { schema: schema(true) });
+  envFile.setValues(s.file, { FLOW_ON: 'false' });
+  var g = await call(s.base, '');
+  var flow = g.body.groups.find(function(x) { return x.key === 'flow'; });
+  assert.deepStrictEqual([flow.on, flow.off, flow.needs, flow.switch], [false, 'choice', [], { name: 'FLOW_ON', on: 'true', off: 'false' }]);
+  assert.ok(g.body.settings.some(function(x) { return x.name === 'FLOW_DB' && x.group === 'flow' && x.editable; }), 'its settings are listed to fill in');
+  // On without its database: refused, naming it; nothing written.
+  var r = await call(s.base, '/check', { values: { FLOW_ON: 'true' } });
+  assert.deepStrictEqual(r.body.problems, ['To turn Flows on, fill in Flow database too']);
+  r = await call(s.base, '', { values: { FLOW_ON: 'true' } });
+  assert.strictEqual(r.status, 400);
+  assert.strictEqual(envFile.readEnv(s.file).values.FLOW_ON, 'false');
+  // With it: saved, and on.
+  r = await call(s.base, '', { values: { FLOW_ON: 'true', FLOW_DB: 'app_flow' } });
+  assert.strictEqual(r.status, 200, r.text);
+  assert.deepStrictEqual(r.body.changed, ['FLOW_DB', 'FLOW_ON']);
+  var st = setup.status(schema(true), envFile.readEnv(s.file).values).features.flow;
+  assert.deepStrictEqual([st.on, st.off, st.switch], [true, undefined, 'FLOW_ON']);
+});
+
+test('status(): unset switch = on (needs its settings); a set-wrong switch is a reason, not a choice', function() {
+  var base = { ENCRYPTION_KEY: 'k', DB_LOGIN: 'x', DB_NAME: 'a', DATA_DIR: '/d', LINK: 'l', SMTP_PASS: 'p' };
+  var st = setup.status(schema(true), base).features.flow;
+  assert.deepStrictEqual([st.on, st.off, st.needs.map(function(n) { return n.name; })], [false, 'needs', ['FLOW_DB']]);
+  st = setup.status(schema(true), Object.assign({ FLOW_ON: 'nope' }, base)).features.flow;
+  assert.strictEqual(st.off, 'needs');
+  assert.ok(st.needs.some(function(n) { return n.name === 'FLOW_ON' && n.reason; }));
+  assert.deepStrictEqual(setup.chosenOff(schema(true), Object.assign({ FLOW_ON: 'false' }, base)), ['flow']);
+  assert.throws(function() { setup.fromRequired({ core: [] }, {}, { features: { f: { switch: {} } } }); }, /switch with no name/);
 });
 
 test('settingsRouter refuses to be built without an audit', function() {

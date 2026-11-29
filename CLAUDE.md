@@ -8,13 +8,13 @@ Used by `@xeplr/base-apis` (`createApp({ setup })`, `checkEnv(.., { setup })`) a
 
 ## Where things are
 - `index.js` — exports only.
-- `lib/schema.js` — `normalize()` (refusals: duplicate, bad kind, generated/derived database name or path), `fromRequired(lists, about, extra)`, `missing(schema, env, { required })` (strict: unset generated/derivable values count until prepare() wrote them), `fields()` (what the page asks; never a secret's value), `status()` (needs carry `reason`), `problem(s, value, env)` (absolute `where: 'path'`, `validate(value, env)`), `verify()` (async per-setting `verify`, e.g. an unreadable encrypted login). A set-but-wrong optional value is listed (its feature goes off); reasons never quote values.
+- `lib/schema.js` — `normalize()` (refusals: duplicate, bad kind, generated/derived database name or path), `fromRequired(lists, about, extra)`, `missing(schema, env, { required })` (strict: unset generated/derivable values count until prepare() wrote them), `fields()` (what the page asks; never a secret's value), `status()` (needs carry `reason`; `off: 'choice'|'needs'`, `switch`), `chosenOff()` (features whose `features[f].switch` holds its off value — their settings not needed), `problem(s, value, env)` (absolute `where: 'path'`, `validate(value, env)`), `verify()` (async per-setting `verify`, e.g. an unreadable encrypted login). A set-but-wrong optional value is listed (its feature goes off); reasons never quote values.
 - `lib/prepare.js` — `prepare(file, schema, { storage })` → `{ filled, changed, needed }`; generators `hex`, `password`; `note` files (FIRST_LOGIN); `clears` after all derivations.
 - `lib/serve.js` — `serve(opts)` plain `http` server: `/setup` page, `/setup/status`, `/setup/unlock|check|save`, 503 else; `invalid` (set but unusable → treated as unset, blanked on save), `ensureCode()`, `routeOf()` (works under `/api/setup`), `statusHandler()`, `RESTART_CODE` 75.
 - `lib/page.js` — the HTML page (inline CSS/JS, `xeplr-setup-*` classes, dark default).
 - `lib/checks.js` — `postgres()` login check (timeout in the DB + abort), `runChecks()`.
 - `lib/wait.js` — `waitForSetup()` for an app's other processes.
-- `lib/settings.js` — `settingsRouter(opts)` the settings screen of a RUNNING app (GET list, POST `/check`, POST save; plain handler, mounted behind the app's own gate — no auth here); `lockedWhy()` (generated / derived-with-inputs / `locked`); `accepted()` refusals + re-derivation (blank derived values whose inputs changed; all `from` inputs required); `save()` setValues → prepare → missing/verify (else restore) → `onChange` audit (else restore, 500) → `alsoWrite` → answer → `onRestart` (exit 75). `restartOnChange()` — `fs.watchFile` (persistent: false) for other processes.
+- `lib/settings.js` — `settingsRouter(opts)` the settings screen of a RUNNING app (GET list, POST `/check`, POST save; plain handler, mounted behind the app's own gate — no auth here); `lockedWhy()` (generated / derived-with-inputs / `locked`); `accepted()` refusals + switching a feature on needs its settings in the same change + re-derivation (blank derived values whose inputs changed; all `from` inputs required); `save()` setValues → prepare → missing/verify (else restore) → `onChange` audit (else restore, 500) → `alsoWrite` → answer → `onRestart` (exit 75). `restartOnChange()` — `fs.watchFile` (persistent: false) for other processes.
 - `lib/envFile.js` — dotenv-compatible `readEnv/parse/setValue/setValues/writeEnv/quote/unquote`.
 
 ## Flow
@@ -29,6 +29,7 @@ Running app: `settingsRouter` GET → settings (secrets: `set` only) → POST va
 - `writeEnv` is atomic (temp + fsync + rename, through a symlink) — keep it that way: other processes read the file while it is written.
 - `prepare()` never overwrites a set value except through a setting's own `correct()`.
 - The wait timer is intentionally not `unref()`ed (keeps the waiting process alive); everything else is (the settings restart timer, `restartOnChange`'s watch).
+- A feature with a `switch` set off is never hidden: status and the settings screen keep it, so it can be switched back on.
 - `var` + CommonJS.
 
 ## Test

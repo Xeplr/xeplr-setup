@@ -20,6 +20,7 @@ module.exports = {
   verify: schema.verify,
   fields: schema.fields,
   status: schema.status,
+  chosenOff: schema.chosenOff,
   // filling it in
   prepare: prepare.prepare,
   password: prepare.password,
