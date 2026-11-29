@@ -10,6 +10,7 @@ var serve = require('./lib/serve');
 var checks = require('./lib/checks');
 var envFile = require('./lib/envFile');
 var wait = require('./lib/wait');
+var settings = require('./lib/settings');
 
 module.exports = {
   // the schema
@@ -27,6 +28,9 @@ module.exports = {
   statusHandler: serve.statusHandler,
   waitForSetup: wait.waitForSetup,
   RESTART_CODE: serve.RESTART_CODE,
+  // the settings screen of a running app
+  settingsRouter: settings.settingsRouter,
+  restartOnChange: settings.restartOnChange,
   // live checks
   checks: { postgres: checks.postgres, run: checks.runChecks },
   // the env file

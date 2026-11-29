@@ -69,8 +69,10 @@ long-lived env file).
 - `serve({ port, envFile, schema, codeFile, alsoWrite, invalid, title, appName, onDone, log })` — `invalid`: names (or `{ name, reason }`) found set but unusable; treated as unset, so the page asks again for what they are made from, and saving replaces them → `Promise<{ server, codeFile, close }>` — setup mode (below).
 - `statusHandler(schema, { env })` — `(req, res)` handler for `GET /setup/status` in the running app; `env` is the settings as found at boot (default `process.env`), for an app that then switches features off in its own env.
 - `waitForSetup(schema, env, { envFile, appName })` — for an app's other processes; see below.
+- `settingsRouter({ schema, envFile, alsoWrite, env, onChange, who, onRestart, restartDelayMs, restartSeconds, prepareOptions, log })` — the settings screen of a running app; see below.
+- `restartOnChange({ envFile, schema, appName, onChange, intervalMs })` → `{ stop, check }` — an app's other processes restart when a schema setting in the file changes.
 - `checks.postgres({ host, port, user, password, database })` — signs in and runs `SELECT 1` with a time limit inside the database (`statement_timeout`) and a stop signal.
-- `envFile` — `readEnv`, `setValue`, `setValues`, `writeEnv`, `quote`, `unquote`: read and written the way dotenv reads them (a password with `#` survives).
+- `envFile` — `readEnv`, `setValue`, `setValues`, `writeEnv`, `quote`, `unquote`: read and written the way dotenv reads them (a password with `#` survives). `writeEnv` is atomic (a temp file beside it, flushed, renamed over it; 0600; a symlink is written where it points).
 
 ## Setup mode
 
@@ -91,6 +93,55 @@ The same routes work under a prefix (`/api/setup` behind a proxy that strips `/a
 - **Only the asked fields are accepted** — no other names, no line breaks — so the page cannot be used to inject `NODE_OPTIONS` or anything else.
 - **Nothing is saved until it works**: every check whose settings were given must pass.
 - Saving writes the values into `envFile`, runs `prepare()`, and when nothing core is missing copies the changed settings into each `alsoWrite` file (the long-lived copy a deploy keeps), deletes the code and calls `onDone` — by default `process.exit(75)`, which systemd's `Restart=always` / `on-failure` restarts into the normal app.
+
+## The settings screen (after setup)
+
+`settingsRouter()` is the same schema, file and checks as the setup page, for
+an app that is running: see every setting, change one, restart into it. It is
+a plain `(req, res, next)` handler (no express needed; `req.body` is used when
+the app already parsed it). **It decides nothing about who may**: mount it at
+its own path behind the app's sign-in gate and its own permission (BI: Super
+Admin only).
+
+| route | |
+|---|---|
+| `GET <mount>` | `{ groups: [{ key: 'core'\|feature, label, on, needs: [{ name, label, reason? }] }], settings: [...], restartSeconds, restarting }` |
+| `POST <mount>/check` `{ values }` | the same refusals and live checks, nothing written → `{ problems, results }` |
+| `POST <mount>` `{ values }` | refuse, check live, write, audit, answer, restart → `{ ok, changed: [names], restartSeconds, message }` |
+
+Each setting: `name, label, help, group, kind, secret, optional, where, set,
+editable, why, problem`, plus `value` — **except secrets, which never carry a
+value, hash or length, only `set`**. `from` for a derived setting, `feeds` for
+an input.
+
+- **Not editable here** (`editable: false`, `why` says so): generated values
+  (a new `ENCRYPTION_KEY` would make every stored login unreadable; a setting's
+  `locked: 'reason'` gives its own words, and `locked` locks any other
+  setting), and derived settings with inputs (change the inputs).
+- **What a save accepts**: editable schema names only; no line breaks; the same
+  `problem()` checks as setup (absolute paths, `validate()`); a database name,
+  storage root or core setting never left empty; a secret left empty is kept.
+  Unchanged values are dropped (nothing left → `NOTHING_CHANGED`).
+- **Inputs of a derived setting** (the database server of an encrypted login):
+  the derived values are worked out again, so every one of their inputs must
+  be given — a password kept only until it was encrypted is asked again.
+- **Live checks**: every check touching a changed setting must pass (the
+  database login is signed in to) before anything is written.
+- **Written atomically (0600)**, `prepare()` works out the rest, and if the
+  result lacks a core setting or fails `verify()` the file is put back.
+- **Audited, or not saved**: `onChange({ who, at, names }, req)` is required — the
+  library holds no database, the app keeps the row. Names only, never values.
+  `who(req)` defaults to `req.user.email || req.user.id`. If `onChange` throws,
+  the file is put back and the answer is `500 NOT_AUDITED`.
+- Then each `alsoWrite` file gets the same changes, the answer goes out, and
+  `restartDelayMs` (500) later `onRestart()` runs — by default `process.exit(75)`,
+  as setup mode. Further saves answer `409 RESTARTING`. `restartSeconds` (15) is
+  the estimate the UI shows ("about N seconds").
+- The app's other processes call `restartOnChange({ envFile, schema })`: an
+  `fs.watchFile` (not keeping the process alive) that exits 75 when a schema
+  setting in the file is no longer what it was at start. Under a cluster,
+  run it in the primary too: a worker re-forked by the primary would inherit
+  the primary's old environment.
 
 ## The app's other processes
 

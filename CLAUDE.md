@@ -14,18 +14,22 @@ Used by `@xeplr/base-apis` (`createApp({ setup })`, `checkEnv(.., { setup })`) a
 - `lib/page.js` — the HTML page (inline CSS/JS, `xeplr-setup-*` classes, dark default).
 - `lib/checks.js` — `postgres()` login check (timeout in the DB + abort), `runChecks()`.
 - `lib/wait.js` — `waitForSetup()` for an app's other processes.
+- `lib/settings.js` — `settingsRouter(opts)` the settings screen of a RUNNING app (GET list, POST `/check`, POST save; plain handler, mounted behind the app's own gate — no auth here); `lockedWhy()` (generated / derived-with-inputs / `locked`); `accepted()` refusals + re-derivation (blank derived values whose inputs changed; all `from` inputs required); `save()` setValues → prepare → missing/verify (else restore) → `onChange` audit (else restore, 500) → `alsoWrite` → answer → `onRestart` (exit 75). `restartOnChange()` — `fs.watchFile` (persistent: false) for other processes.
 - `lib/envFile.js` — dotenv-compatible `readEnv/parse/setValue/setValues/writeEnv/quote/unquote`.
 
 ## Flow
 Boot → `missing()` → core empty: run the app (`status()` for features) | core missing: `serve()` → `prepare()` first (nothing left → restart at once) → code file → person opens `/setup`, types code → `unlock` → fields → `check` (pg) → `save` → `setValues(envFile)` → `prepare()` → copy `changed` to `alsoWrite` → delete code → `onDone` (exit 75) → service manager restarts the app. Other processes: `waitForSetup()` → exit 75 when the file is complete.
+Running app: `settingsRouter` GET → settings (secrets: `set` only) → POST values → refusals → live checks → write atomically → prepare → complete? (else put back) → `onChange` audit (else put back) → `alsoWrite` → answer → exit 75; other processes `restartOnChange()` → exit 75.
 
 ## Rules and traps
 - Secrets never printed or logged; `filled` names settings, never values; the code is only in its file.
 - Never default a database name or storage root: `where: 'database'` is always asked; `where: 'path'` absolute; derived beside the env file only with `prepare(.., { storage: true })`.
-- Only asked field names are accepted on save, no line breaks (env injection).
+- Only asked field names are accepted on save, no line breaks (env injection). The settings screen: only editable schema names; generated values never editable (ENCRYPTION_KEY).
+- Settings screen responses never carry a secret's value, hash or length — `set` only. Audit = names only. No `onChange` → `settingsRouter` throws (every change is audited).
+- `writeEnv` is atomic (temp + fsync + rename, through a symlink) — keep it that way: other processes read the file while it is written.
 - `prepare()` never overwrites a set value except through a setting's own `correct()`.
-- The wait timer is intentionally not `unref()`ed (keeps the waiting process alive); everything else is.
+- The wait timer is intentionally not `unref()`ed (keeps the waiting process alive); everything else is (the settings restart timer, `restartOnChange`'s watch).
 - `var` + CommonJS.
 
 ## Test
-- `npm test` (`node --test test/*.test.js`) — temp dirs, real HTTP, real Postgres login: `PG_HOST=localhost PG_PORT=5432 PG_USER=vikasbhandari PG_PASSWORD= npm test`.
+- `npm test` (`node --test test/*.test.js`; `settings.test.js` = the settings screen) — temp dirs, real HTTP, real Postgres login: `PG_HOST=localhost PG_PORT=5432 PG_USER=vikasbhandari PG_PASSWORD= npm test`.
