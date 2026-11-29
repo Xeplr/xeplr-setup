@@ -1,6 +1,6 @@
 {
   "name": "@xeplr/setup",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Settings that never fail a deploy: a settings schema, an env file filled in once, and a setup page served by the app when something core is missing",
   "main": "index.js",
   "files": [
